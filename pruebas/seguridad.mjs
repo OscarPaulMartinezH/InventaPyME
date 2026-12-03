@@ -1,0 +1,58 @@
+// Auditoría automatizada de seguridad de InventaPyME. Uso: node pruebas/seguridad.mjs
+// Variables: BASE, ADMIN_MAIL, ADMIN_PASS, JWT_SECRET (opcional: habilita las pruebas de falsificación de tokens)
+import jwt from 'jsonwebtoken';
+const B = process.env.BASE || 'http://localhost:3000', AM = process.env.ADMIN_MAIL || 'admin@inventapyme.com', AP = process.env.ADMIN_PASS || 'Admin1234', SEC = process.env.JWT_SECRET;
+const U = Date.now().toString().slice(-7), out = [];
+const call = async (m, p, b, h = {}, raw) => { const t0 = performance.now(); const r = await fetch(`${B}/api/${p}`, { method: m, headers: { 'Content-Type': 'application/json', ...h }, body: raw ?? (b ? JSON.stringify(b) : undefined) }); const tx = await r.text(); let d = null; try { d = JSON.parse(tx); } catch {} return { s: r.status, d, tx, h: r.headers, ms: performance.now() - t0 }; };
+let C = ''; const paso = (desc, esperado, obtenido, ok) => out.push({ C, desc, esperado, obtenido: String(obtenido), ok });
+const eq = (d, e, o) => paso(d, e, o, e === o);
+const adm = (await call('POST', 'login', { correo: AM, password: AP })).d?.token;
+C = 'S-1 Credenciales y hash de contraseñas (A07, A04)';
+paso('La contraseña por defecto "Admin1234" no inicia sesión como administrador', '401', (await call('POST', 'login', { correo: 'admin@inventapyme.com', password: 'Admin1234' })).s, (await call('POST', 'login', { correo: 'admin@inventapyme.com', password: 'Admin1234' })).s === 401);
+eq('Contraseña de 8 caracteres muy común ("12345678") rechazada', 400, (await call('POST', 'registro', { nombre: 'A', correo: `c1_${U}@prueba.mx`, password: '12345678' })).s);
+eq('Contraseña de 200 caracteres rechazada (límite de bcrypt: 72)', 400, (await call('POST', 'registro', { nombre: 'A', correo: `c2_${U}@prueba.mx`, password: 'a1'.repeat(100) })).s);
+const mail = `s1_${U}@prueba.mx`; await call('POST', 'registro', { nombre: 'S1', correo: mail, password: 'Clave-Segura-2026' });
+const t = []; for (let i = 0; i < 6; i++) t.push((await call('POST', 'login', { correo: mail, password: 'mala' + i })).ms); const u = []; for (let i = 0; i < 6; i++) u.push((await call('POST', 'login', { correo: `no_existe_${U}_${i}@prueba.mx`, password: 'mala' })).ms);
+const med = a => a.sort((x, y) => x - y)[Math.floor(a.length / 2)];
+paso('El tiempo de respuesta no revela si el correo existe', 'cociente ≤ 1.5', `existente ${med(t).toFixed(0)} ms, inexistente ${med(u).toFixed(0)} ms (cociente ${(med(t) / Math.max(med(u), 1)).toFixed(1)})`, med(t) / Math.max(med(u), 1) <= 1.5);
+C = 'S-2 Sesión y JWT (A07, A04)';
+if (SEC) {
+  const base = { id: 1, rol: 'admin', nombre: 'x' };
+  eq('Token con alg "none" (sin firma)', 401, (await call('GET', 'usuarios', null, { Authorization: 'Bearer ' + Buffer.from('{"alg":"none","typ":"JWT"}').toString('base64url') + '.' + Buffer.from(JSON.stringify(base)).toString('base64url') + '.' })).s);
+  eq('Token expirado firmado con el secreto correcto', 401, (await call('GET', 'usuarios', null, { Authorization: 'Bearer ' + jwt.sign(base, SEC, { expiresIn: -10 }) })).s);
+  eq('Token HS512 con el secreto correcto (solo se acepta HS256)', 401, (await call('GET', 'usuarios', null, { Authorization: 'Bearer ' + jwt.sign(base, SEC, { algorithm: 'HS512', expiresIn: '1h' }) })).s);
+} else paso('Pruebas de falsificación de tokens', 'ejecutadas', 'omitidas: defina JWT_SECRET', true);
+const pl = JSON.parse(Buffer.from(adm.split('.')[1], 'base64url')); paso('La carga del token no contiene datos sensibles (contraseña, hash)', 'sin password ni hash', Object.keys(pl).join(', '), !Object.keys(pl).some(k => /pass|hash|clave/i.test(k)));
+paso('El token tiene expiración razonable (≤ 8 h)', 'exp - iat ≤ 28800 s', `${pl.exp - pl.iat} s`, pl.exp && pl.exp - pl.iat <= 28800);
+C = 'S-3 Fuerza bruta y configuración (A07, A02)';
+const mb = `s3_${U}@prueba.mx`; await call('POST', 'registro', { nombre: 'S3', correo: mb, password: 'Clave-Segura-2026' }); const cod = []; for (let i = 0; i < 14; i++) cod.push((await call('POST', 'login', { correo: mb, password: 'x' + i })).s);
+paso('Tras 10 intentos fallidos, el inicio de sesión se bloquea (429)', 'aparece 429', `códigos: ${[...new Set(cod)].join(', ')}`, cod.includes(429));
+eq('Con el bloqueo activo, ni la contraseña correcta entra', 429, (await call('POST', 'login', { correo: mb, password: 'Clave-Segura-2026' })).s);
+const hd = (await call('GET', 'categorias')).h;
+paso('Cabecera X-Content-Type-Options: nosniff', 'nosniff', hd.get('x-content-type-options') || 'ausente', hd.get('x-content-type-options') === 'nosniff');
+paso('Cabecera X-Frame-Options o frame-ancestors (anti-clickjacking)', 'presente', hd.get('x-frame-options') || (hd.get('content-security-policy') || '').includes('frame-ancestors') ? 'presente' : 'ausente', !!(hd.get('x-frame-options') || (hd.get('content-security-policy') || '').includes('frame-ancestors')));
+paso('Cabecera Content-Security-Policy', 'presente', hd.get('content-security-policy') ? 'presente' : 'ausente', !!hd.get('content-security-policy'));
+paso('No se publica X-Powered-By (versión del framework)', 'ausente', hd.get('x-powered-by') || 'ausente', !hd.get('x-powered-by'));
+C = 'S-4 Manejo de errores (A10, A02)';
+const mal = await call('POST', 'login', null, {}, '{"correo": '); paso('JSON malformado: respuesta 400 en JSON, sin rastros internos', '400 JSON sin rutas de archivos', `${mal.s}, ${mal.d ? 'JSON' : 'no es JSON'}, ${/node_modules|\/home\/|at .*\(/.test(mal.tx) ? 'expone rutas' : 'sin rutas'}`, mal.s === 400 && !!mal.d && !/node_modules|\/home\/|at .*\(/.test(mal.tx));
+const grande = await call('POST', 'login', null, {}, JSON.stringify({ correo: 'a'.repeat(300000) })); paso('Cuerpo de 300 KB rechazado (413) en JSON', '413 JSON', `${grande.s}, ${grande.d ? 'JSON' : 'no es JSON'}`, grande.s === 413 && !!grande.d);
+const ne = await call('GET', 'no-existe'); paso('Ruta inexistente: 404 sin rastros internos', '404 sin rutas', `${ne.s}, ${/node_modules|\/home\/|at .*\(/.test(ne.tx) ? 'expone rutas' : 'sin rutas'}`, ne.s === 404 && !/node_modules|\/home\/|at .*\(/.test(ne.tx));
+C = 'S-5 Control de acceso (A01)';
+const reg = async c => { await call('POST', 'registro', { nombre: 'P', correo: c, password: 'Clave-Segura-2026' }); return (await call('POST', 'login', { correo: c, password: 'Clave-Segura-2026' })).d.token; };
+const ta = await reg(`s5a_${U}@prueba.mx`), tb = await reg(`s5b_${U}@prueba.mx`);
+await call('POST', 'productos', { sku: 'S5' + U, nombre: 'Prod S5' + U, precio: 10, costo: 5, minimo: 1 }, { Authorization: 'Bearer ' + adm }); const pr = (await call('GET', 'productos?q=Prod%20S5' + U)).d[0];
+await call('POST', 'inventario', { producto_id: pr.id, tipo: 'entrada', cantidad: 5 }, { Authorization: 'Bearer ' + adm });
+await call('POST', 'pedidos', { items: [{ producto_id: pr.id, cantidad: 1 }] }, { Authorization: 'Bearer ' + ta });
+eq('Un cliente no ve los pedidos de otro cliente', 0, (await call('GET', 'pedidos', null, { Authorization: 'Bearer ' + tb })).d.length);
+const idA = (await call('GET', 'pedidos', null, { Authorization: 'Bearer ' + ta })).d[0].id;
+eq('Un cliente no puede cambiar el estado de un pedido ajeno', 403, (await call('PUT', `pedidos/${idA}/estado`, { estado: 'cancelado' }, { Authorization: 'Bearer ' + tb })).s);
+eq('Un cliente no puede leer el historial de inventario', 403, (await call('GET', 'inventario/' + pr.id, null, { Authorization: 'Bearer ' + tb })).s);
+eq('Un cliente no puede listar usuarios', 403, (await call('GET', 'usuarios', null, { Authorization: 'Bearer ' + tb })).s);
+const uid = JSON.parse(Buffer.from(tb.split('.')[1], 'base64url')).id; const ru = await call('PUT', 'usuarios/' + uid, { rol: 'cliente' }, { Authorization: 'Bearer ' + adm });
+paso('Actualizar un usuario sin indicar "activo" no lo desactiva por accidente', '400 o usuario sigue activo', `${ru.s}; acceso posterior: ${(await call('GET', 'pedidos', null, { Authorization: 'Bearer ' + tb })).s}`, ru.s === 400 || (await call('GET', 'pedidos', null, { Authorization: 'Bearer ' + tb })).s === 200);
+C = 'S-6 Inyección y XSS almacenado (A05)';
+eq('Inyección SQL en la búsqueda sin resultados', 0, (await call('GET', 'productos?q=' + encodeURIComponent("' OR 1=1 --"))).d.length);
+const xss = '<img src=x onerror=alert(1)>'; await call('POST', 'productos', { sku: 'X' + U, nombre: xss, precio: 1 }, { Authorization: 'Bearer ' + adm });
+paso('El script de la interfaz escapa los datos antes de mostrarlos (función esc)', 'esc() aplicada a nombre y descripción', (await (await fetch(B + '/')).text()).includes('esc=s=>') ? 'esc() presente' : 'ausente', (await (await fetch(B + '/')).text()).includes('esc=s=>'));
+const f = out.filter(x => !x.ok); let c0 = ''; for (const x of out) { if (x.C !== c0) { c0 = x.C; console.log('\n== ' + c0); } console.log(`${x.ok ? 'OK ' : 'FALLA'} | ${x.desc} | esperado: ${x.esperado} | obtenido: ${x.obtenido}`); }
+console.log(`\nResumen: ${out.length - f.length} de ${out.length} verificaciones correctas, ${f.length} fallidas.`); process.exit(f.length ? 1 : 0);

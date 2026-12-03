@@ -1,0 +1,131 @@
+/* ==========================================================================
+   InventaPyME · Design tokens
+   Paleta, tipografía, espaciado, radios y sombras.
+   Los tokens semánticos (--ok, --danger, etc.) garantizan contraste AA.
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* Tipografía */
+  --font: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, monospace;
+
+  /* Marca */
+  --brand-50: #EFF5FF;
+  --brand-100: #DBEAFE;
+  --brand-500: #2D6FD1;
+  --brand-600: #1F5FBF;
+  --brand-700: #174A96;
+  --brand-800: #123B79;
+
+  --primary: #1F5FBF;
+  --primary-hover: #174A96;
+  --on-primary: #FFFFFF;
+  --link: #174A96;
+
+  /* Estados (texto sobre fondo suave) */
+  --ok: #1E7A4A;
+  --ok-bg: #E8F5EE;
+  --ok-solid: #1E7A4A;
+  --warn: #8A5A00;
+  --warn-bg: #FFF6E5;
+  --danger: #B42318;
+  --danger-bg: #FDECEA;
+  --danger-solid: #B42318;
+  --danger-solid-hover: #8E1B12;
+  --info: #1F5FBF;
+  --info-bg: #EFF5FF;
+  --neutral-bg: #EEF2F7;
+  --neutral-fg: #44546A;
+
+  /* Superficies */
+  --bg: #F6F8FB;
+  --surface: #FFFFFF;
+  --surface-2: #F1F4F9;
+  --border: #E2E8F0;
+  --border-strong: #CBD5E1;
+  --text: #0F172A;
+  --muted: #5B6B7F;
+  --hover: #EEF2F7;
+  --hover-soft: #F8FAFC;
+  --nav-active-bg: #E8F0FE;
+  --nav-active-fg: #174A96;
+  --skeleton-a: #E8EDF4;
+  --skeleton-b: #F6F8FB;
+
+  /* Radios */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  /* Espaciado */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 48px;
+
+  /* Sombras */
+  --shadow-sm: 0 1px 2px rgb(15 23 42 / .06), 0 1px 3px rgb(15 23 42 / .04);
+  --shadow-md: 0 8px 24px rgb(15 23 42 / .10);
+  --shadow-lg: 0 24px 64px rgb(15 23 42 / .22);
+  --focus: 0 0 0 3px rgb(31 95 191 / .28);
+
+  /* Capas */
+  --z-header: 50;
+  --z-toast: 1000;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --brand-50: #12233D;
+  --brand-100: #173157;
+  --brand-500: #4C8DEB;
+  --brand-600: #6AA5F0;
+  --brand-700: #9CC5FF;
+  --brand-800: #CFE3FF;
+
+  --primary: #2F6FDE;
+  --primary-hover: #2864C9;
+  --on-primary: #FFFFFF;
+  --link: #8FBCFF;
+
+  --ok: #6EE7B7;
+  --ok-bg: #0E2A22;
+  --ok-solid: #16805B;
+  --warn: #FCD34D;
+  --warn-bg: #2E2409;
+  --danger: #FDA4AF;
+  --danger-bg: #3A1218;
+  --danger-solid: #DC2626;
+  --danger-solid-hover: #B91C1C;
+  --info: #93C5FD;
+  --info-bg: #12233D;
+  --neutral-bg: #1B2638;
+  --neutral-fg: #B6C4D8;
+
+  --bg: #0B1220;
+  --surface: #111A2B;
+  --surface-2: #0E1626;
+  --border: #1F2A3D;
+  --border-strong: #334155;
+  --text: #E6EDF7;
+  --muted: #93A4BA;
+  --hover: #182338;
+  --hover-soft: #0F1929;
+  --nav-active-bg: #173157;
+  --nav-active-fg: #CFE3FF;
+  --skeleton-a: #182338;
+  --skeleton-b: #111A2B;
+
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / .35);
+  --shadow-md: 0 10px 28px rgb(0 0 0 / .45);
+  --shadow-lg: 0 28px 72px rgb(0 0 0 / .60);
+  --focus: 0 0 0 3px rgb(76 141 235 / .38);
+}
